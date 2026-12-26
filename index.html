@@ -241,6 +241,14 @@ const redBandMap = JSON.parse(
   localStorage.getItem("redBandMap") || "{}"
 );
 
+
+// ===============================
+// 赤帯表示の判定時間設定
+// ===============================
+const RED_BAND_WAIT = 3;
+const RED_BAND_DISTANCE = 5;
+
+
 function updateStay(trainKey, pos) {
   const now = Date.now();
   const s = stayMap[trainKey] || { pos: pos, t: now };
@@ -339,7 +347,7 @@ const distFromStation = Math.abs(x - stationX);
 const STATION_STOP_RADIUS = 6; // px
 const isNearStationCenter = distFromStation <= STATION_STOP_RADIUS;
     
-if (stayMs >= 600000) {
+if (stayMs >= 900000) {
   crossMap[trainKey] = true;
 } else {
   delete crossMap[trainKey];
@@ -361,33 +369,40 @@ if (isLocal && isStationary && isNearStationCenter) {
 // ===============================
 // 普通以外：交互45秒判定（駅中心限定）
 // ===============================
+
 if (!isLocal && isStationary && isNearStationCenter) {
-  const r = redBandMap[trainKey] || {
-    phase: "record",
-    baseX: x
-  };
+const r = redBandMap[trainKey] || {
+  phase: "record",
+  count: 0,
+  baseX: x
+};
 
-  if (r.phase === "record") {
-    // 基準位置を記録するだけ
-    r.baseX = x;
-    r.phase = "check";
-  } else {
-  // check フェーズ
-  if (Math.abs(r.baseX - x) < 5) {
-    showRedBand = true;
-
-    // ★ 赤帯を出した場合は phase を維持
-    // 次の更新まで保持する
-  } else {
-    // 動いていたら記録フェーズへ戻す
-    r.phase = "record";
-  }
+// 古いデータにcountが存在しない場合は0に初期化
+if (typeof r.count !== "number") {
+  r.count = 0;
 }
 
+if (countRedBand) {
+  if (r.phase === "record") {
+    r.baseX = x;
+    r.count = 0;
+    r.phase = "check";
+  } else {
+    r.count++;
+
+    if (r.count >= RED_BAND_WAIT) {
+      if (Math.abs(r.baseX - x) < RED_BAND_DISTANCE) {
+        showRedBand = true;
+      } else {
+        r.phase = "record";
+        r.count = 0;
+      }
+    }
+  }
+}
   redBandMap[trainKey] = r;
   localStorage.setItem("redBandMap", JSON.stringify(redBandMap));
 }
-
 // ===============================
 // 赤帯描画
 // ===============================
@@ -452,12 +467,12 @@ async function update() {
 
   // ★ 背景は描かない（drawBackground() は呼ばない）
 
-  // ★ 前回データで即描画（チラつき防止）
-  // ★ 前回データがある場合のみ描画
+ // ★ 前回データで即描画（チラつき防止）
+// ★ 前回データがある場合のみ描画
 if (lastTrains.length > 0) {
-  drawTrains(lastTrains);
+  drawTrains(lastTrains, false);
 }
-
+  
   // ★ 最新データ取得
   const trains = await fetchTrainData();
 
