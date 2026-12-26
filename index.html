@@ -276,7 +276,7 @@ function updateStay(trainKey, pos) {
 // ===============================
 // 列車描画
 // ===============================
-function drawTrains(trains) {
+function drawTrains(trains, countRedBand = true) {
   const used = {};
   ctx.font = "12px monospace";
 
